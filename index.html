@@ -1,0 +1,854 @@
+<!DOCTYPE html>
+<html lang="el">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="theme-color" content="#0b0d12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Το Χρονικό της Σκιάς — v13 (Offline DM + Audio)</title>
+<style>
+  :root {
+    --bg: #0b0d12;
+    --panel: #131722;
+    --panel-2: #1a2030;
+    --text: #e8ecf5;
+    --muted: #9aa4b8;
+    --accent: #d4a84f;
+    --accent-2: #5aa9e6;
+    --danger: #e05a5a;
+    --ok: #4ec990;
+    --border: rgba(255,255,255,0.1);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body {
+    margin: 0;
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    position: sticky; top: 0; z-index: 20;
+    background: rgba(11,13,18,0.94);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 12px;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
+  }
+  header h1 { font-size: 1rem; margin: 0; color: var(--accent); letter-spacing: 0.3px; }
+  .header-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+  button, .btn {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 0.85rem;
+    cursor: pointer;
+  }
+  button.primary { background: var(--accent); color: #12100a; font-weight: 700; border: none; }
+  button.small { padding: 5px 8px; font-size: 0.78rem; }
+  button.active-audio { background: var(--ok); color: #09130d; font-weight: 700; border: none; }
+  .tabs {
+    display: flex; gap: 4px; padding: 8px 12px;
+    background: var(--panel); border-bottom: 1px solid var(--border);
+    overflow-x: auto;
+  }
+  .tab { flex: 1; text-align: center; white-space: nowrap; }
+  .tab.active { background: var(--accent); color: #12100a; font-weight: 700; border: none; }
+  main { flex: 1; padding: 12px; max-width: 860px; width: 100%; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; }
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 12px;
+  }
+  .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+  .portrait {
+    width: 72px; height: 72px; border-radius: 12px;
+    object-fit: cover; background: var(--panel-2);
+    border: 1px solid var(--border); flex-shrink: 0;
+  }
+  .log {
+    display: flex; flex-direction: column; gap: 8px;
+    max-height: 50dvh; overflow-y: auto; padding-right: 4px;
+  }
+  .msg { padding: 10px 12px; border-radius: 10px; line-height: 1.55; font-size: 0.93rem; white-space: pre-line; }
+  .msg.dm { background: var(--panel-2); border-left: 3px solid var(--accent); }
+  .msg.player { background: #17273b; border-left: 3px solid var(--accent-2); align-self: flex-end; max-width: 92%; }
+  .msg.roll { background: #1c192b; border-left: 3px solid var(--ok); font-size: 0.86rem; }
+  .composer { display: flex; gap: 8px; margin-top: 8px; }
+  input, textarea, select {
+    width: 100%; background: var(--bg); color: var(--text);
+    border: 1px solid var(--border); border-radius: 8px; padding: 9px 10px; font-size: 0.92rem;
+  }
+  input[type="range"] { padding: 0; accent-color: var(--accent); }
+  .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 8px; }
+  .muted { color: var(--muted); font-size: 0.82rem; }
+  .pill {
+    display: inline-block; padding: 3px 8px; border-radius: 999px;
+    background: var(--panel-2); border: 1px solid var(--border); font-size: 0.78rem; margin: 2px;
+  }
+  .hidden { display: none !important; }
+  .status-bar { font-size: 0.78rem; color: var(--muted); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+  .audio-bar {
+    display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+    background: var(--panel-2); border: 1px solid var(--border);
+    border-radius: 10px; padding: 8px 10px; margin-bottom: 10px;
+  }
+  .audio-name { font-size: 0.82rem; color: var(--accent); font-weight: 600; max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .quick-actions { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 8px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>⚔️ Το Χρονικό της Σκιάς <span class="muted">v13</span></h1>
+  <div class="header-actions">
+    <button id="hdrPlayBtn" class="small" onclick="toggleAudio()">▶️ Ambient</button>
+    <button class="small primary" onclick="exportCompressed()">💾 Export GZ</button>
+    <button class="small" onclick="document.getElementById('importFile').click()">📂 Import</button>
+    <input type="file" id="importFile" accept=".gz,.json,.txt" class="hidden" onchange="importFile(event)">
+  </div>
+</header>
+
+<div class="tabs">
+  <button class="tab active" data-tab="play" onclick="switchTab('play')">🎲 Παιχνίδι</button>
+  <button class="tab" data-tab="char" onclick="switchTab('char')">🧙 Χαρακτήρας</button>
+  <button class="tab" data-tab="mem" onclick="switchTab('mem')">🧠 Μνήμη DM</button>
+  <button class="tab" data-tab="save" onclick="switchTab('save')">🗜️ Save / Backup</button>
+</div>
+
+<main>
+  <!-- PLAY TAB -->
+  <section id="tab-play" class="card">
+    <div class="audio-bar">
+      <button class="small primary" id="playBtn" onclick="playAudio()">▶️ Play</button>
+      <button class="small" id="stopBtn" onclick="stopAudio()">⏹️ Stop</button>
+      <button class="small" onclick="document.getElementById('audioUpload').click()">⬆️ Upload Audio</button>
+      <input type="file" id="audioUpload" accept="audio/*" class="hidden" onchange="handleAudioUpload(event)">
+      <span class="audio-name" id="audioTrackName">Δεν έχει φορτωθεί κομμάτι</span>
+      <label class="muted" style="display:flex;align-items:center;gap:6px;margin-left:auto;">
+        🔊
+        <input type="range" id="audioVol" min="0" max="1" step="0.02" value="0.35" style="width:88px;" oninput="setAudioVolume(this.value)">
+      </label>
+    </div>
+
+    <div class="row" style="margin-bottom:8px;">
+      <img id="playPortrait" class="portrait" alt="Πορτρέτο">
+      <div style="flex:1; min-width:180px;">
+        <div id="playSummary" style="font-weight:700;">Αρχάριος Τυχοδιώκτης</div>
+        <div class="muted" id="playStats">HP: 12/12 • AC: 13 • Χρυσός: 15 gp • Σκηνή: Ταβέρνα «Σκιά του Πύργου»</div>
+        <div class="row" style="margin-top:6px;">
+          <button class="small" onclick="rollExpr('1d20')">d20</button>
+          <button class="small" onclick="rollExpr('1d20+5')">d20+5</button>
+          <button class="small" onclick="rollExpr('2d6+3')">2d6+3</button>
+          <button class="small" onclick="rollExpr('1d8+2')">1d8+2</button>
+          <button class="small" onclick="rollExpr('1d12')">d12</button>
+        </div>
+      </div>
+    </div>
+    <div id="log" class="log"></div>
+    <div class="quick-actions">
+      <button class="small" onclick="quickAction('Κοιτάζω προσεκτικά γύρω μου και ελέγχω τις σκιές')">👁️ Παρατήρηση</button>
+      <button class="small" onclick="quickAction('Μιλάω στον Πανδοχέα για τα νέα της κοιλάδας')">🗣️ Διάλογος</button>
+      <button class="small" onclick="quickAction('Εξετάζω το κελάρι και τα σημάδια στον τοίχο')">🕯️ Κελάρι</button>
+      <button class="small" onclick="quickAction('Κάνω σύντομη ανάπαυση και μετράω τις προμήθειες')">⛺ Ανάπαυση</button>
+    </div>
+    <div class="composer">
+      <input id="actionInput" placeholder="Τι κάνεις; (π.χ. -4 hp, +25 gp, πληρώνω 5 gp, ρίχνω 1d20+4, ρωτάω τον Μάρκο...)" onkeydown="if(event.key==='Enter') sendAction()">
+      <button class="primary" onclick="sendAction()">Δράση</button>
+    </div>
+  </section>
+
+  <!-- CHARACTER TAB -->
+  <section id="tab-char" class="card hidden">
+    <div class="row" style="margin-bottom:10px;">
+      <img id="charPortrait" class="portrait" alt="Πορτρέτο">
+      <div style="flex:1;">
+        <label class="muted">Πορτρέτο (αυτόματη σμίκρυνση 224×224 JPEG)</label>
+        <input type="file" accept="image/*" onchange="handlePortrait(event)">
+        <div id="portraitInfo" class="muted" style="margin-top:4px;">Δεν έχει φορτωθεί πορτρέτο.</div>
+      </div>
+    </div>
+    <div class="grid-2">
+      <div><label class="muted">Όνομα</label><input id="cName" oninput="syncChar()"></div>
+      <div><label class="muted">Κλάση / Επίπεδο</label><input id="cClass" oninput="syncChar()"></div>
+      <div><label class="muted">HP (Τρέχον / Μέγιστο)</label><div class="row"><input id="cHp" type="number" oninput="syncChar()"><input id="cMaxHp" type="number" oninput="syncChar()"></div></div>
+      <div><label class="muted">AC / Χρυσός (gp)</label><div class="row"><input id="cAc" type="number" oninput="syncChar()"><input id="cGp" type="number" oninput="syncChar()"></div></div>
+    </div>
+    <div class="grid-2" style="margin-top:8px;">
+      <div><label class="muted">Μπόνους Επίθεσης / Check</label><input id="cMod" type="number" oninput="syncChar()"></div>
+      <div><label class="muted">Τρέχουσα Τοποθεσία</label><input id="cLoc" oninput="syncChar()"></div>
+    </div>
+    <div style="margin-top:8px;">
+      <label class="muted">Εξοπλισμός / Σημειώσεις</label>
+      <textarea id="cNotes" rows="3" oninput="syncChar()"></textarea>
+    </div>
+  </section>
+
+  <!-- MEMORY TAB -->
+  <section id="tab-mem" class="card hidden">
+    <h3 style="margin:0 0 8px;">Τοπική Μνήμη Offline DM v13 (Χωρίς API)</h3>
+    <div class="muted" style="margin-bottom:10px;">Καταγράφει NPCs, σχέσεις, σημαίες, ενδείξεις, χρονολόγιο κρίσιμων γεγονότων και υπολογισμούς.</div>
+    <div style="margin-bottom:10px;">
+      <strong>NPCs & Στάσεις:</strong>
+      <div id="memNpcs" style="margin-top:4px;"></div>
+    </div>
+    <div style="margin-bottom:10px;">
+      <strong>Flags Κόσμου:</strong>
+      <div id="memFlags" style="margin-top:4px;"></div>
+    </div>
+    <div style="margin-bottom:10px;">
+      <strong>Ενδείξεις / Αντικείμενα (Clues):</strong>
+      <div id="memClues" style="margin-top:4px;"></div>
+    </div>
+    <div>
+      <strong>Χρονικό Γεγονότων (Timeline):</strong>
+      <div id="memEvents" style="margin-top:4px;"></div>
+    </div>
+    <div class="row" style="margin-top:12px;">
+      <input id="manualClue" placeholder="Προσθήκη ένδειξης, NPC (π.χ. Μάρκος: σύμμαχος) ή γεγονότος...">
+      <button onclick="addManualClue()">Προσθήκη</button>
+    </div>
+  </section>
+
+  <!-- SAVE TAB -->
+  <section id="tab-save" class="card hidden">
+    <h3 style="margin:0 0 8px;">Συμπιεσμένο Save & Backup (CHRONO_GZ1)</h3>
+    <div class="status-bar" id="saveStats"></div>
+    <div class="muted" style="margin-top:6px;">Σημείωση: Το αρχείο ήχου αποθηκεύεται τοπικά σε IndexedDB (όχι μέσα στο JSON/CHRONO_GZ1) ώστε το save να μένει ελαφρύ.</div>
+    <div class="row" style="margin:10px 0;">
+      <button class="primary" onclick="exportCompressed()">⬇️ Λήψη .json.gz</button>
+      <button onclick="copyCompressedText()">📋 Αντιγραφή CHRONO_GZ1</button>
+      <button onclick="exportPlainJson()">📄 Λήψη .json</button>
+    </div>
+    <textarea id="gzBox" rows="6" placeholder="Επικόλλησε εδώ κείμενο CHRONO_GZ1: για επαναφορά..."></textarea>
+    <div class="row" style="margin-top:8px;">
+      <button class="primary" onclick="importFromBox()">↩️ Επαναφορά από κείμενο</button>
+      <button onclick="resetSession()" style="color:var(--danger);">🗑️ Νέα καμπάνια</button>
+    </div>
+  </section>
+</main>
+
+<audio id="bgAudio" loop preload="auto"></audio>
+
+<script>
+const STORAGE_KEY = 'chrono_skias_v13_state';
+const LEGACY_KEYS = ['chrono_skias_v12_state', 'chrono_skias_v11_state'];
+const DEFAULT_PORTRAIT = 'data:image/svg+xml;utf8,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="224" height="224"><rect width="224" height="224" fill="#1a2030"/><circle cx="112" cy="84" r="38" fill="#d4a84f" opacity="0.85"/><path d="M40 206c12-44 42-66 72-66s60 22 72 66" fill="#d4a84f" opacity="0.55"/></svg>');
+
+const SCENES = {
+  tavern: {
+    title: 'Ταβέρνα «Σκιά του Πύργου»',
+    mood: 'Η καπνισμένη αίθουσα σιγοβράζει από ψιθύρους· σταγόνες βροχής γλιστρούν στα μολυβένια τζάμια σαν αργά δάκρυα.',
+    sensory: ['μυρωδιά βρεγμένου μαλλιού και καβουρδισμένου κριθαριού', 'τριγμός ξύλινων δοκών', 'κεριά που τρεμοσβήνουν σε μπλε αποχρώσεις']
+  },
+  cellar: {
+    title: 'Υγρό Κελάρι των Λειψάνων',
+    mood: 'Ο αέρας κατεβαίνει παγωμένος από τις σχισμές· κάπου βαθιά στάζει νερό πάνω σε ξεχασμένο χαλκό.',
+    sensory: ['οσμή μούχλας, κεριού και παλιού σιδήρου', 'σκιές που μακραίνουν πίσω από τα βαρέλια', 'χαμηλό βουητό σαν μακρινή αναπνοή']
+  },
+  valley: {
+    title: 'Ομιχλώδης Κοιλάδα',
+    mood: 'Πυκνή ομίχλη σκεπάζει τα ερείπια· τα δέντρα στέκουν σαν σιωπηλοί φρουροί που περιμένουν σύνθημα.',
+    sensory: ['κρύα υγρασία στο δέρμα', 'θρόισμα ξερών φύλλων', 'αχνό φως φεγγαριού στην κορυφογραμμή']
+  }
+};
+
+function defaultState() {
+  return {
+    version: 13,
+    character: {
+      name: 'Λύκος της Σκιάς',
+      classLevel: 'Ranger 1',
+      hp: 12, maxHp: 12, ac: 13, gp: 15, mod: 3,
+      location: 'tavern',
+      notes: 'Φακός, στιλέτο, χάρτης της ομιχλώδους κοιλάδας.',
+      portrait: ''
+    },
+    memory: {
+      npcs: { 'Πανδοχέας': 'ουδέτερος', 'Μάρκος': 'άγνωστος' },
+      flags: { 'tavern_entered': true, 'turn': 0 },
+      clues: ['Χάρτης της ομιχλώδους κοιλάδας'],
+      events: ['Άφιξη στη «Σκιά του Πύργου»']
+    },
+    audioMeta: { name: '', volume: 0.35 },
+    log: [
+      { type: 'dm', text: 'Η νύχτα πέφτει βαριά πάνω από τη «Σκιά του Πύργου». Η βροχή χτυπά τα παράθυρα σαν άγρια δάχτυλα, ενώ ο Πανδοχέας σκουπίζει αργά ένα ποτήρι και σε μετράει από την κορυφή ως τα νύχια.' }
+    ]
+  };
+}
+
+let state = loadLocal();
+let currentAudioUrl = null;
+
+function loadLocal() {
+  try {
+    let raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) {
+      for (const k of LEGACY_KEYS) {
+        raw = localStorage.getItem(k);
+        if (raw) break;
+      }
+    }
+    if (!raw) return defaultState();
+    const parsed = JSON.parse(raw);
+    const base = defaultState();
+    return {
+      ...base,
+      ...parsed,
+      character: { ...base.character, ...(parsed.character || {}) },
+      memory: {
+        ...base.memory,
+        ...(parsed.memory || {}),
+        npcs: { ...base.memory.npcs, ...((parsed.memory && parsed.memory.npcs) || {}) },
+        flags: { ...base.memory.flags, ...((parsed.memory && parsed.memory.flags) || {}) },
+        clues: Array.isArray(parsed.memory && parsed.memory.clues) ? parsed.memory.clues : base.memory.clues,
+        events: Array.isArray(parsed.memory && parsed.memory.events) ? parsed.memory.events : base.memory.events
+      },
+      audioMeta: { ...base.audioMeta, ...(parsed.audioMeta || {}) },
+      log: Array.isArray(parsed.log) ? parsed.log : base.log
+    };
+  } catch {
+    return defaultState();
+  }
+}
+
+function saveLocal() {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  } catch (e) {
+    console.warn('localStorage error', e);
+  }
+  renderAll();
+}
+
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach(b => b.classList.toggle('active', b.dataset.tab === name));
+  ['play', 'char', 'mem', 'save'].forEach(t => {
+    document.getElementById('tab-' + t).classList.toggle('hidden', t !== name);
+  });
+  renderAll();
+}
+
+function getSceneObj() {
+  const key = state.character.location;
+  if (SCENES[key]) return SCENES[key];
+  return {
+    title: key || 'Άγνωστος Τόπος',
+    mood: 'Σκιές και απόηχοι γεμίζουν τον χώρο γύρω σου.',
+    sensory: ['ανεξήγητη σιωπή', 'αμυδρό φως']
+  };
+}
+
+function renderAll() {
+  const c = state.character;
+  const sc = getSceneObj();
+  const src = c.portrait || DEFAULT_PORTRAIT;
+  document.getElementById('playPortrait').src = src;
+  document.getElementById('charPortrait').src = src;
+  document.getElementById('playSummary').textContent = `${c.name} • ${c.classLevel}`;
+  document.getElementById('playStats').textContent = `HP: ${c.hp}/${c.maxHp} • AC: ${c.ac} • Χρυσός: ${c.gp} gp • Σκηνή: ${sc.title}`;
+
+  document.getElementById('cName').value = c.name;
+  document.getElementById('cClass').value = c.classLevel;
+  document.getElementById('cHp').value = c.hp;
+  document.getElementById('cMaxHp').value = c.maxHp;
+  document.getElementById('cAc').value = c.ac;
+  document.getElementById('cGp').value = c.gp;
+  document.getElementById('cMod').value = c.mod ?? 0;
+  document.getElementById('cLoc').value = c.location || 'tavern';
+  document.getElementById('cNotes').value = c.notes;
+
+  if (c.portrait) {
+    const kb = Math.round((c.portrait.length * 3) / 4 / 1024 * 10) / 10;
+    document.getElementById('portraitInfo').textContent = `Συμπιεσμένο πορτρέτο: ~${kb} KB`;
+  } else {
+    document.getElementById('portraitInfo').textContent = 'Προεπιλεγμένο πορτρέτο (0 KB extra).';
+  }
+
+  const logEl = document.getElementById('log');
+  logEl.innerHTML = '';
+  state.log.slice(-80).forEach(m => {
+    const div = document.createElement('div');
+    div.className = 'msg ' + m.type;
+    div.textContent = m.text;
+    logEl.appendChild(div);
+  });
+  logEl.scrollTop = logEl.scrollHeight;
+
+  const npcEl = document.getElementById('memNpcs');
+  npcEl.innerHTML = Object.entries(state.memory.npcs).map(([k, v]) => `<span class="pill">${esc(k)}: ${esc(v)}</span>`).join('') || '<span class="muted">Κανένα</span>';
+
+  const flagEl = document.getElementById('memFlags');
+  flagEl.innerHTML = Object.entries(state.memory.flags).map(([k, v]) => `<span class="pill">${esc(k)}=${esc(v)}</span>`).join('') || '<span class="muted">Κανένα</span>';
+
+  const clueEl = document.getElementById('memClues');
+  clueEl.innerHTML = state.memory.clues.map(cl => `<span class="pill">${esc(cl)}</span>`).join('') || '<span class="muted">Καμία</span>';
+
+  const evEl = document.getElementById('memEvents');
+  evEl.innerHTML = state.memory.events.slice(-15).map(ev => `<span class="pill">${esc(ev)}</span>`).join('') || '<span class="muted">Κανένα</span>';
+
+  const jsonLen = JSON.stringify(state).length;
+  document.getElementById('saveStats').textContent = `NPCs: ${Object.keys(state.memory.npcs).length} • Γεγονότα: ${state.memory.events.length} • Μηνύματα: ${state.log.length} • Raw JSON: ${(jsonLen/1024).toFixed(1)} KB`;
+
+  const vol = Number(state.audioMeta?.volume ?? 0.35);
+  document.getElementById('audioVol').value = vol;
+  document.getElementById('bgAudio').volume = vol;
+  if (state.audioMeta?.name) {
+    document.getElementById('audioTrackName').textContent = state.audioMeta.name;
+  }
+}
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, m => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[m]));
+}
+
+function syncChar() {
+  const c = state.character;
+  c.name = document.getElementById('cName').value || 'Χωρίς Όνομα';
+  c.classLevel = document.getElementById('cClass').value || 'Adventurer 1';
+  c.hp = Number(document.getElementById('cHp').value || 0);
+  c.maxHp = Math.max(1, Number(document.getElementById('cMaxHp').value || 1));
+  c.ac = Number(document.getElementById('cAc').value || 10);
+  c.gp = Number(document.getElementById('cGp').value || 0);
+  c.mod = Number(document.getElementById('cMod').value || 0);
+  c.location = (document.getElementById('cLoc').value || 'tavern').trim();
+  c.notes = document.getElementById('cNotes').value || '';
+  saveLocal();
+}
+
+function handlePortrait(e) {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const canvas = document.createElement('canvas');
+      const maxDim = 224;
+      let w = img.width, h = img.height;
+      if (w > h) { if (w > maxDim) { h = Math.round(h * maxDim / w); w = maxDim; } }
+      else { if (h > maxDim) { w = Math.round(w * maxDim / h); h = maxDim; } }
+      canvas.width = w; canvas.height = h;
+      canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+      state.character.portrait = canvas.toDataURL('image/jpeg', 0.72);
+      saveLocal();
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+/* --- AUDIO (IndexedDB + HTMLAudioElement loop) --- */
+function openAudioDb() {
+  return new Promise((resolve, reject) => {
+    if (!('indexedDB' in window)) return reject(new Error('No IndexedDB'));
+    const req = indexedDB.open('chrono_skias_audio_v13', 1);
+    req.onupgradeneeded = () => req.result.createObjectStore('tracks');
+    req.onsuccess = () => resolve(req.result);
+    req.onerror = () => reject(req.error);
+  });
+}
+
+async function saveAudioBlobToDb(blob, name) {
+  try {
+    const db = await openAudioDb();
+    const tx = db.transaction('tracks', 'readwrite');
+    tx.objectStore('tracks').put({ blob, name, savedAt: Date.now() }, 'ambient_loop');
+  } catch (e) {
+    console.warn('Audio DB save skipped', e);
+  }
+}
+
+async function loadAudioBlobFromDb() {
+  try {
+    const db = await openAudioDb();
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction('tracks', 'readonly');
+      const req = tx.objectStore('tracks').get('ambient_loop');
+      req.onsuccess = () => resolve(req.result || null);
+      req.onerror = () => reject(req.error);
+    });
+  } catch {
+    return null;
+  }
+}
+
+async function handleAudioUpload(e) {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  if (currentAudioUrl) URL.revokeObjectURL(currentAudioUrl);
+  currentAudioUrl = URL.createObjectURL(file);
+  const audio = document.getElementById('bgAudio');
+  audio.src = currentAudioUrl;
+  audio.loop = true;
+  audio.volume = Number(state.audioMeta?.volume ?? 0.35);
+  state.audioMeta = { name: file.name, volume: audio.volume };
+  document.getElementById('audioTrackName').textContent = file.name;
+  await saveAudioBlobToDb(file, file.name);
+  saveLocal();
+  try { await audio.play(); updateAudioButtons(true); } catch { updateAudioButtons(false); }
+  e.target.value = '';
+}
+
+async function playAudio() {
+  const audio = document.getElementById('bgAudio');
+  if (!audio.src) {
+    const stored = await loadAudioBlobFromDb();
+    if (stored && stored.blob) {
+      if (currentAudioUrl) URL.revokeObjectURL(currentAudioUrl);
+      currentAudioUrl = URL.createObjectURL(stored.blob);
+      audio.src = currentAudioUrl;
+      state.audioMeta.name = stored.name || state.audioMeta.name || 'Τοπικό κομμάτι';
+      document.getElementById('audioTrackName').textContent = state.audioMeta.name;
+    } else {
+      alert('Πάτα πρώτα «Upload Audio» για να διαλέξεις ένα αρχείο ήχου (.mp3, .ogg, .wav).');
+      return;
+    }
+  }
+  audio.loop = true;
+  audio.volume = Number(state.audioMeta?.volume ?? 0.35);
+  try {
+    await audio.play();
+    updateAudioButtons(true);
+  } catch (err) {
+    alert('Ο browser μπλόκαρε την αναπαραγωγή: ' + err.message);
+  }
+}
+
+function stopAudio() {
+  const audio = document.getElementById('bgAudio');
+  audio.pause();
+  audio.currentTime = 0;
+  updateAudioButtons(false);
+}
+
+function toggleAudio() {
+  const audio = document.getElementById('bgAudio');
+  if (!audio.paused && audio.src) {
+    audio.pause();
+    updateAudioButtons(false);
+  } else {
+    playAudio();
+  }
+}
+
+function setAudioVolume(v) {
+  const vol = Number(v);
+  document.getElementById('bgAudio').volume = vol;
+  state.audioMeta = { ...(state.audioMeta || {}), volume: vol };
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch {}
+}
+
+function updateAudioButtons(playing) {
+  const hdr = document.getElementById('hdrPlayBtn');
+  const play = document.getElementById('playBtn');
+  hdr.textContent = playing ? '⏸️ Ambient' : '▶️ Ambient';
+  hdr.classList.toggle('active-audio', playing);
+  play.textContent = playing ? '⏸️ Pause' : '▶️ Play';
+}
+
+/* --- DICE & CALCULATIONS --- */
+function parseDiceExpr(expr) {
+  const m = expr.replace(/\s+/g, '').match(/^(\d+)d(\d+)([+-]\d+)?$/i);
+  if (!m) return null;
+  const count = Math.min(20, Math.max(1, Number(m[1])));
+  const sides = Math.min(1000, Math.max(2, Number(m[2])));
+  const mod = Number(m[3] || 0);
+  const rolls = [];
+  for (let i = 0; i < count; i++) rolls.push(Math.floor(Math.random() * sides) + 1);
+  const sum = rolls.reduce((a, b) => a + b, 0);
+  return { count, sides, mod, rolls, total: sum + mod };
+}
+
+function rollExpr(expr) {
+  const res = parseDiceExpr(expr);
+  if (!res) return;
+  const modTxt = res.mod ? (res.mod > 0 ? `+${res.mod}` : `${res.mod}`) : '';
+  const txt = `🎲 ${res.count}d${res.sides}${modTxt} → [${res.rolls.join(', ')}] = ${res.total}`;
+  state.log.push({ type: 'roll', text: txt });
+  saveLocal();
+}
+
+function evalSimpleMath(expr) {
+  const clean = expr.replace(/[^0-9+\-*/().]/g, '');
+  if (!clean || !/[+\-*/]/.test(clean)) return null;
+  try {
+    const val = Function(`"use strict"; return (${clean});`)();
+    return (typeof val === 'number' && Number.isFinite(val)) ? val : null;
+  } catch { return null; }
+}
+
+function quickAction(text) {
+  document.getElementById('actionInput').value = text;
+  sendAction();
+}
+
+/* --- SMARTER OFFLINE DM v13 --- */
+function pick(arr) {
+  return arr[Math.floor(Math.random() * arr.length)];
+}
+
+function sendAction() {
+  const inp = document.getElementById('actionInput');
+  const text = inp.value.trim();
+  if (!text) return;
+  inp.value = '';
+  state.log.push({ type: 'player', text });
+
+  const lower = text.toLowerCase();
+  const c = state.character;
+  const mem = state.memory;
+  mem.flags.turn = (Number(mem.flags.turn) || 0) + 1;
+
+  const calcNotes = [];
+
+  // 1. Dice rolls inside action
+  const diceMatch = lower.match(/\b(\d+d\d+(?:[+-]\d+)?)\b/);
+  if (diceMatch) {
+    const r = parseDiceExpr(diceMatch[1]);
+    if (r) {
+      calcNotes.push(`Ζάρι ${diceMatch[1]}: ${r.total}`);
+      state.log.push({ type: 'roll', text: `🎲 ${diceMatch[1]} → [${r.rolls.join(', ')}] = ${r.total}` });
+    }
+  }
+
+  // 2. HP calculations
+  const hpDelta = lower.match(/([+-]\s*\d+)\s*hp\b/) || lower.match(/(?:ζημιά|χτύπημα|τραύμα|χάνω)\s*(\d+)/) || lower.match(/(?:θεραπεία|ίαση|πίνω φίλτρο|ανακτώ)\s*\+?(\d+)/);
+  if (hpDelta) {
+    let delta = Number((hpDelta[1] || hpDelta[0]).replace(/\s+/g, ''));
+    if (lower.includes('ζημιά') || lower.includes('χτύπημα') || lower.includes('τραύμα') || lower.includes('χάνω')) {
+      delta = -Math.abs(delta);
+    }
+    const prev = c.hp;
+    c.hp = Math.max(0, Math.min(c.maxHp, c.hp + delta));
+    calcNotes.push(`HP: ${prev} → ${c.hp}/${c.maxHp}`);
+  }
+
+  // 3. Gold calculations
+  const gpDelta = lower.match(/([+-]\s*\d+)\s*(?:gp|χρυσ)/) || lower.match(/(?:πληρώνω|δίνω|ξοδεύω|αγοράζω.*?)\s*(\d+)\s*(?:gp|χρυσ)/) || lower.match(/(?:βρίσκω|κερδίζω|παίρνω)\s*\+?(\d+)\s*(?:gp|χρυσ)/);
+  if (gpDelta) {
+    let delta = Number((gpDelta[1] || gpDelta[0]).replace(/\s+/g, ''));
+    if (lower.includes('πληρώνω') || lower.includes('δίνω') || lower.includes('ξοδεύω') || lower.includes('αγοράζω')) {
+      delta = -Math.abs(delta);
+    }
+    const prev = c.gp;
+    c.gp = Math.max(0, c.gp + delta);
+    calcNotes.push(`Χρυσός: ${prev} → ${c.gp} gp`);
+  }
+
+  // 4. Math expression
+  if (lower.startsWith('calc ') || lower.startsWith('υπολογ')) {
+    const val = evalSimpleMath(text);
+    if (val !== null) calcNotes.push(`Υπολογισμός: ${val}`);
+  }
+
+  // 5. Location transitions
+  if (lower.includes('κελάρ')) {
+    c.location = 'cellar';
+    mem.flags.cellar_checked = true;
+    if (!mem.clues.includes('Σημάδι στο κελάρι')) {
+      mem.clues.push('Σημάδι στο κελάρι');
+      mem.events.push(`Γύρος ${mem.flags.turn}: Ανακάλυψη συμβόλου στο κελάρι.`);
+    }
+  } else if (lower.includes('κοιλάδ') || lower.includes('έξω') || lower.includes('δάσος')) {
+    c.location = 'valley';
+    mem.flags.valley_explored = true;
+  } else if (lower.includes('ταβέρν') || lower.includes('πανδοχε')) {
+    c.location = 'tavern';
+  }
+
+  // 6. NPC memory updates
+  if (lower.includes('μάρκ')) {
+    if (lower.includes('βοηθ') || lower.includes('σύμμαχ') || lower.includes('σώζ')) mem.npcs['Μάρκος'] = 'σύμμαχος';
+    else if (lower.includes('επιτίθ') || lower.includes('προδ')) mem.npcs['Μάρκος'] = 'εχθρικός';
+    else if (mem.npcs['Μάρκος'] === 'άγνωστος') mem.npcs['Μάρκος'] = 'επιφυλακτικός';
+  }
+  if (lower.includes('πανδοχ') || lower.includes('μιλ') || lower.includes('ρωτ')) {
+    if (lower.includes('ψέμα') || lower.includes('απειλ') || lower.includes('κλέβ')) {
+      mem.npcs['Πανδοχέας'] = 'καχύποπτος';
+      mem.flags.innkeeper_distrust = true;
+      mem.events.push(`Γύρος ${mem.flags.turn}: Ένταση με τον Πανδοχέα.`);
+    } else if (lower.includes('κερνά') || lower.includes('πληρών') || lower.includes('ευγεν')) {
+      mem.npcs['Πανδοχέας'] = 'φιλικός';
+    }
+  }
+
+  // 7. Rest / recovery
+  if (lower.includes('ανάπαυσ') || lower.includes('ξεκούρασ') || lower.includes('κοιμ')) {
+    const heal = Math.min(c.maxHp - c.hp, Math.max(2, Math.floor(c.maxHp * 0.35)));
+    if (heal > 0) {
+      c.hp += heal;
+      calcNotes.push(`Ανάπαυση: +${heal} HP (${c.hp}/${c.maxHp})`);
+    }
+  }
+
+  // 8. Rich evocative DM narration
+  const sc = getSceneObj();
+  const stance = mem.npcs['Πανδοχέας'] || 'ουδέτερος';
+  const markos = mem.npcs['Μάρκος'] || 'άγνωστος';
+  const lastClue = mem.clues[mem.clues.length - 1] || 'καμία ένδειξη';
+  const sensory = pick(sc.sensory);
+
+  let npcLine = '';
+  if (c.location === 'tavern') {
+    if (stance === 'καχύποπτος') npcLine = 'Ο Πανδοχέας ακουμπά βαριά το πανί στον πάγκο· τα μάτια του δεν φεύγουν από τη λαβή του όπλου σου.';
+    else if (stance === 'φιλικός') npcLine = 'Ο Πανδοχέας σου γνέφει συνωμοτικά και σπρώχνει προς το μέρος σου ένα μισογεμάτο δισκοπότηρο.';
+    else npcLine = 'Ο Πανδοχέας σε παρατηρεί με υπολογιστική σιωπή, περιμένοντας να δει αν έχεις χρυσό ή φασαρίες.';
+  } else if (c.location === 'cellar') {
+    npcLine = mem.flags.cellar_checked
+      ? 'Στο φως του φακού, το χάραγμα στον τοίχο μοιάζει με παλιά προειδοποίηση φύλακα.'
+      : 'Η σκάλα τελειώνει σε πέτρινο δάπεδο γεμάτο υγρές αντανακλάσεις.';
+  } else {
+    npcLine = `Κάπου μακριά, η μνήμη του «${markos}» βαραίνει την πορεία σου (τελευταία ένδειξη: ${lastClue}).`;
+  }
+
+  const checkRoll = Math.floor(Math.random() * 20) + 1 + (Number(c.mod) || 0);
+  const calcHeader = calcNotes.length ? `🧮 ${calcNotes.join(' • ')}\n` : '';
+  const dmText = `${calcHeader}📍 ${sc.title} (Γύρος ${mem.flags.turn}) — ${sc.mood}\n${npcLine} Γύρω σου κυριαρχεί ${sensory}, ενώ μια άτυπη δοκιμή αντίληψης (d20${c.mod>=0?'+'+c.mod:c.mod}) φτάνει το ${checkRoll}.`;
+
+  state.log.push({ type: 'dm', text: dmText });
+  saveLocal();
+}
+
+function addManualClue() {
+  const inp = document.getElementById('manualClue');
+  const val = inp.value.trim();
+  if (!val) return;
+  if (val.includes(':')) {
+    const [k, ...rest] = val.split(':');
+    state.memory.npcs[k.trim()] = rest.join(':').trim() || 'γνωστός';
+  } else {
+    if (!state.memory.clues.includes(val)) state.memory.clues.push(val);
+    state.memory.events.push(`Σημείωση: ${val}`);
+  }
+  inp.value = '';
+  saveLocal();
+}
+
+/* --- GZIP / CHRONO_GZ1 --- */
+async function gzipString(str) {
+  if (typeof CompressionStream === 'undefined') return null;
+  const bytes = new TextEncoder().encode(str);
+  const cs = new CompressionStream('gzip');
+  const writer = cs.writable.getWriter();
+  writer.write(bytes);
+  writer.close();
+  const buf = await new Response(cs.readable).arrayBuffer();
+  return new Uint8Array(buf);
+}
+
+async function gunzipBytes(bytes) {
+  if (typeof DecompressionStream === 'undefined') return null;
+  const ds = new DecompressionStream('gzip');
+  const writer = ds.writable.getWriter();
+  writer.write(bytes);
+  writer.close();
+  const buf = await new Response(ds.readable).arrayBuffer();
+  return new TextDecoder().decode(buf);
+}
+
+function bytesToBase64(bytes) {
+  let bin = '';
+  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+  return btoa(bin);
+}
+
+function base64ToBytes(b64) {
+  const bin = atob(b64.trim());
+  const out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+
+async function exportCompressed() {
+  const json = JSON.stringify(state);
+  const gz = await gzipString(json);
+  if (gz) downloadBlob(new Blob([gz], { type: 'application/gzip' }), 'chrono_skias_v13_save.json.gz');
+  else exportPlainJson();
+}
+
+function exportPlainJson() {
+  downloadBlob(new Blob([JSON.stringify(state)], { type: 'application/json' }), 'chrono_skias_v13_save.json');
+}
+
+function downloadBlob(blob, filename) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = filename;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+
+async function copyCompressedText() {
+  const json = JSON.stringify(state);
+  const gz = await gzipString(json);
+  const payload = gz ? 'CHRONO_GZ1:' + bytesToBase64(gz) : json;
+  document.getElementById('gzBox').value = payload;
+  try { await navigator.clipboard.writeText(payload); alert('Αντιγράφηκε το συμπιεσμένο save!'); }
+  catch { alert('Το save μπήκε στο πλαίσιο κειμένου για αντιγραφή.'); }
+}
+
+async function importFromBox() {
+  const raw = document.getElementById('gzBox').value.trim();
+  if (!raw) return;
+  try {
+    let parsed;
+    if (raw.startsWith('CHRONO_GZ1:')) {
+      const bytes = base64ToBytes(raw.slice('CHRONO_GZ1:'.length));
+      parsed = JSON.parse(await gunzipBytes(bytes));
+    } else {
+      parsed = JSON.parse(raw);
+    }
+    state = { ...defaultState(), ...parsed };
+    saveLocal();
+    alert('Η επαναφορά ολοκληρώθηκε!');
+  } catch (err) {
+    alert('Σφάλμα επαναφοράς: ' + err.message);
+  }
+}
+
+async function importFile(e) {
+  const file = e.target.files && e.target.files[0];
+  if (!file) return;
+  try {
+    const buf = new Uint8Array(await file.arrayBuffer());
+    let text;
+    if (file.name.endsWith('.gz') || (buf[0] === 0x1f && buf[1] === 0x8b)) {
+      text = await gunzipBytes(buf);
+    } else {
+      text = new TextDecoder().decode(buf);
+    }
+    state = { ...defaultState(), ...JSON.parse(text) };
+    saveLocal();
+    alert('Το save φορτώθηκε!');
+  } catch (err) {
+    alert('Αποτυχία φόρτωσης: ' + err.message);
+  }
+  e.target.value = '';
+}
+
+function resetSession() {
+  if (!confirm('Να ξεκινήσει νέα καμπάνια v13;')) return;
+  state = defaultState();
+  saveLocal();
+}
+
+renderAll();
+loadAudioBlobFromDb().then(stored => {
+  if (stored && stored.blob) {
+    currentAudioUrl = URL.createObjectURL(stored.blob);
+    const audio = document.getElementById('bgAudio');
+    audio.src = currentAudioUrl;
+    audio.loop = true;
+    audio.volume = Number(state.audioMeta?.volume ?? 0.35);
+    document.getElementById('audioTrackName').textContent = stored.name || 'Τοπικό κομμάτι';
+  }
+});
+</script>
+</body>
+</html>
